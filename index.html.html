@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>كبسولة الفصول الأربعة 360°</title>
+
+  <!-- خط Cairo العربي المريح للأطفال -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- مكتبة Tailwind CSS للتصميم المتجاوب -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- مكتبة Three.js لإنشاء المشهد البانورامي 360° ثلاثي الأبعاد -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Cairo', sans-serif;
+      background-color: #0f172a;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    #canvas-container.interactive-hover {
+      cursor: pointer !important;
+    }
+
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.28);
+    }
+
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.66);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.86) translateY(14px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    @keyframes stampPulse {
+      0% { transform: scale(0.6) rotate(-18deg); opacity: 0; }
+      60% { transform: scale(1.2) rotate(6deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    @keyframes pulseHint {
+      0%, 100% { opacity: 0.92; transform: translate(-50%, 0); }
+      50% { opacity: 0.65; transform: translate(-50%, -4px); }
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+    }
+
+    .animate-float {
+      animation: floatSlow 3.2s ease-in-out infinite;
+    }
+
+    .animate-pop {
+      animation: popIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .animate-stamp {
+      animation: stampPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .animate-hint {
+      animation: pulseHint 2.6s ease-in-out infinite;
+    }
+
+    .confetti-piece {
+      position: fixed;
+      top: -20px;
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      z-index: 60;
+      pointer-events: none;
+      animation: confettiFall 2.4s linear forwards;
+    }
+
+    .station-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .station-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 999px;
+    }
+
+    /* فقاعة الكلام التعليمية العائمة عند لمس الكائنات */
+    #speech-bubble {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 8px 8px 0 8px;
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.96) transparent transparent transparent;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- حاوية مشهد Three.js ثلاثي الأبعاد 360° -->
+  <div id="canvas-container"></div>
+
+  <!-- فقاعة كلام تعليمية تفاعلية تظهر عند النقر/اللمس على شجرة أو حيوان أو البحيرة -->
+  <div id="speech-bubble" class="fixed z-35 pointer-events-none opacity-0 scale-90 px-4 py-2.5 rounded-2xl bg-white/95 text-slate-800 shadow-2xl border-2 border-emerald-400 max-w-[240px] text-center" style="transform: translate(-50%, -100%);">
+    <div id="speech-icon" class="text-xl leading-none mb-1">🌳</div>
+    <div id="speech-text" class="text-xs sm:text-sm font-extrabold leading-snug"></div>
+  </div>
+
+  <!-- طبقة الاحتفال (Confetti) -->
+  <div id="confetti-layer" class="fixed inset-0 pointer-events-none z-50 overflow-hidden"></div>
+
+  <!-- شاشة البداية الترحيبية -->
+  <div id="welcome-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-gradient-to-b from-sky-900/35 via-transparent to-slate-900/55 transition-opacity duration-500">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center animate-pop">
+      <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-gradient-to-tr from-emerald-400 via-amber-300 to-sky-400 shadow-lg mb-4 animate-float">
+        <span class="text-4xl" aria-hidden="true">🌍</span>
+      </div>
+      <div class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-700 text-xs sm:text-sm font-bold mb-2">
+        رحلة استكشاف حية 360°
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-800 mb-2">
+        كبسولة الفصول الأربعة
+      </h1>
+      <p class="text-slate-600 text-sm sm:text-base leading-relaxed mb-5">
+        استكشف الطبيعة من حولك بزاوية 360 درجة! المس <b>الأشجار</b> و<b>الدب</b> و<b>الطيور</b> و<b>الأرنب</b> و<b>البحيرة</b> لتتفاعل معك فوراً، وأكمل أختام جواز السفر.
+      </p>
+
+      <div class="flex items-center justify-center gap-3 mb-6">
+        <div class="flex flex-col items-center">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl shadow-sm">🌸</div>
+          <span class="text-[11px] font-bold text-slate-500 mt-1">الربيع</span>
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl shadow-sm">☀️</div>
+          <span class="text-[11px] font-bold text-slate-500 mt-1">الصيف</span>
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="w-11 h-11 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-xl shadow-sm">🍂</div>
+          <span class="text-[11px] font-bold text-slate-500 mt-1">الخريف</span>
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center text-xl shadow-sm">❄️</div>
+          <span class="text-[11px] font-bold text-slate-500 mt-1">الشتاء</span>
+        </div>
+      </div>
+
+      <button id="start-btn" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-l from-emerald-500 to-sky-500 hover:from-emerald-600 hover:to-sky-600 text-white font-extrabold text-lg shadow-lg shadow-sky-500/30 active:scale-95 transition-all flex items-center justify-center gap-2">
+        <span>ابدأ الرحلة الحية</span>
+        <span class="text-xl">🚀</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- الواجهة العلوية -->
+  <header id="top-hud" class="fixed top-3 inset-x-3 z-30 flex items-center justify-between gap-2 pointer-events-none hidden">
+    <!-- جواز سفر الفصول -->
+    <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="flex items-center gap-1.5">
+        <span class="text-lg">🛂</span>
+        <span class="hidden sm:inline text-xs font-extrabold text-slate-700">جواز سفر الفصول</span>
+      </div>
+      <div class="h-5 w-px bg-slate-200"></div>
+      <div id="passport-stamps" class="flex items-center gap-1.5">
+        <button data-station="0" class="stamp-dot w-8 h-8 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-sm font-bold transition-all" title="المحطة 1: الترتيب">1</button>
+        <button data-station="1" class="stamp-dot w-8 h-8 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-sm font-bold transition-all" title="المحطة 2: الطقس">2</button>
+        <button data-station="2" class="stamp-dot w-8 h-8 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-sm font-bold transition-all" title="المحطة 3: الشجرة">3</button>
+        <button data-station="3" class="stamp-dot w-8 h-8 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-sm font-bold transition-all" title="المحطة 4: الحيوانات والماء">4</button>
+      </div>
+    </div>
+
+    <!-- شارة الفصل وأزرار العرض والصوت -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <div id="season-badge" class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-emerald-700">
+        <span id="season-badge-icon">🌸</span>
+        <span id="season-badge-text">الربيع</span>
+      </div>
+
+      <button id="toggle-card-btn" class="glass-panel rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition-all flex items-center gap-1.5">
+        <span id="toggle-card-icon">👁️</span>
+        <span class="hidden sm:inline" id="toggle-card-text">رؤية 360°</span>
+      </button>
+
+      <button id="audio-btn" class="glass-panel rounded-2xl w-10 h-10 flex items-center justify-center text-lg hover:bg-white transition-all" title="تشغيل أو كتم الصوت">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- تلميح تفاعلي لطيف يطفو أسفل الأعلى -->
+  <div id="touch-hint" class="fixed top-16 left-1/2 z-20 glass-dark text-white text-[11px] sm:text-xs font-bold px-3.5 py-1.5 rounded-full pointer-events-none animate-hint hidden">
+    المس الأشجار أو الحيوانات أو البحيرة لتتفاعل معك! ✨
+  </div>
+
+  <!-- أزرار توجيه الكاميرا 360° -->
+  <div id="camera-controls" class="fixed bottom-3 left-3 z-30 flex flex-col items-start gap-1.5 hidden">
+    <div class="glass-dark rounded-2xl p-1.5 flex items-center gap-1 text-white">
+      <button id="rot-right" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 flex items-center justify-center text-base font-bold transition" title="تدوير يميناً">↻</button>
+      <button id="rot-center" class="px-2.5 h-9 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 flex items-center justify-center text-[11px] font-bold transition" title="إعادة التوجيه">360°</button>
+      <button id="rot-left" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 flex items-center justify-center text-base font-bold transition" title="تدوير يساراً">↺</button>
+    </div>
+  </div>
+
+  <!-- شريط اختيار الفصل للمعاينة الحية -->
+  <div id="season-switcher" class="fixed bottom-3 right-3 z-30 glass-dark rounded-2xl p-1.5 flex items-center gap-1 hidden">
+    <button data-season="spring" class="season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-500/90 transition-all">🌸 الربيع</button>
+    <button data-season="summer" class="season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white/85 hover:bg-white/15 transition-all">☀️ الصيف</button>
+    <button data-season="autumn" class="season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white/85 hover:bg-white/15 transition-all">🍂 الخريف</button>
+    <button data-season="winter" class="season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white/85 hover:bg-white/15 transition-all">❄️ الشتاء</button>
+  </div>
+
+  <!-- بطاقة المحطة التفاعلية -->
+  <main id="station-card-wrapper" class="fixed inset-x-3 bottom-16 sm:bottom-auto sm:top-20 sm:right-4 sm:inset-x-auto sm:w-[375px] z-30 pointer-events-none hidden">
+    <div id="station-card" class="glass-panel rounded-3xl p-4 sm:p-5 pointer-events-auto max-h-[58vh] sm:max-h-[72vh] overflow-y-auto station-scroll animate-pop">
+    </div>
+  </main>
+
+  <!-- رسالة إشعار لطيفة (بديل alert) -->
+  <div id="toast-box" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl font-bold text-sm shadow-xl transition-all duration-300 opacity-0 pointer-events-none scale-95"></div>
+
+  <!-- الشاشة الختامية -->
+  <div id="finish-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm hidden">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center animate-pop">
+      <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-gradient-to-tr from-amber-400 via-yellow-300 to-emerald-400 shadow-xl mb-4 animate-float">
+        <span class="text-5xl">🏆</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-800 mb-1">
+        جواز سفر الفصول مكتمل!
+      </h2>
+      <p class="text-emerald-700 font-extrabold text-base mb-3">
+        حصلت على شارة مستكشف الفصول الصغير
+      </p>
+      <p class="text-slate-600 text-sm mb-5 leading-relaxed">
+        أحسنت يا بطل! تعرّفت على ترتيب الفصول الأربعة، وحالة الطقس، وتفاعل الأشجار والحيوانات، والتبخر في دورة الماء.
+      </p>
+
+      <div class="grid grid-cols-4 gap-2 mb-6">
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-2.5">
+          <div class="text-2xl">🌸</div>
+          <div class="text-[11px] font-bold text-emerald-700 mt-1">الترتيب</div>
+        </div>
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 p-2.5">
+          <div class="text-2xl">🌤️</div>
+          <div class="text-[11px] font-bold text-amber-700 mt-1">الطقس</div>
+        </div>
+        <div class="rounded-2xl bg-orange-50 border border-orange-200 p-2.5">
+          <div class="text-2xl">🌳</div>
+          <div class="text-[11px] font-bold text-orange-700 mt-1">الشجرة</div>
+        </div>
+        <div class="rounded-2xl bg-sky-50 border border-sky-200 p-2.5">
+          <div class="text-2xl">🐻</div>
+          <div class="text-[11px] font-bold text-sky-700 mt-1">الحيوانات والماء</div>
+        </div>
+      </div>
+
+      <button id="restart-btn" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-l from-sky-500 to-emerald-500 hover:from-sky-600 hover:to-emerald-600 text-white font-extrabold text-lg shadow-lg active:scale-95 transition-all">
+        أعد الرحلة 🔄
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1) نظام الصوت التفاعلي (Web Audio API) للأشجار والحيوانات والبحيرة
+     *************************************************************************/
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, type = 'sine', duration = 0.14, gainVal = 0.12, delay = 0) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+          gain.gain.setValueAtTime(0.0001, this.ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(gainVal, this.ctx.currentTime + delay + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + delay);
+          osc.stop(this.ctx.currentTime + delay + duration + 0.02);
+        } catch (e) {}
+      },
+      // صوت حفيف أوراق الشجرة اللطيف
+      rustle() {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const bufferSize = this.ctx.sampleRate * 0.32;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.35;
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 1400;
+          filter.Q.value = 1.1;
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.18, this.ctx.currentTime + 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.32);
+          noise.connect(filter).connect(gain).connect(this.ctx.destination);
+          noise.start();
+        } catch (e) {}
+        this.playTone(580, 'triangle', 0.14, 0.06, 0.05);
+      },
+      // زقزقة الطيور
+      birdChirp() {
+        if (!this.enabled) return;
+        this.playTone(1350, 'sine', 0.08, 0.09, 0);
+        this.playTone(1750, 'sine', 0.1, 0.09, 0.09);
+        this.playTone(1520, 'sine', 0.09, 0.08, 0.2);
+      },
+      // صوت الدب الودود اللطيف
+      bearSound() {
+        if (!this.enabled) return;
+        this.playTone(165, 'triangle', 0.28, 0.18, 0);
+        this.playTone(130, 'triangle', 0.26, 0.16, 0.18);
+        this.playTone(392, 'sine', 0.14, 0.07, 0.26);
+      },
+      // قفزة الأرنب
+      rabbitHop() {
+        this.playTone(420, 'sine', 0.09, 0.1, 0);
+        this.playTone(680, 'sine', 0.12, 0.1, 0.07);
+      },
+      // صوت رذاذ الماء والبخار
+      waterSplash() {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const bufferSize = this.ctx.sampleRate * 0.45;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.28;
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(900, this.ctx.currentTime);
+          filter.frequency.exponentialRampToValueAtTime(2400, this.ctx.currentTime + 0.4);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.16, this.ctx.currentTime + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.45);
+          noise.connect(filter).connect(gain).connect(this.ctx.destination);
+          noise.start();
+        } catch (e) {}
+      },
+      click() { this.playTone(520, 'triangle', 0.08, 0.09); },
+      wrong() { this.playTone(230, 'sawtooth', 0.18, 0.08); this.playTone(185, 'sawtooth', 0.22, 0.08, 0.12); },
+      success() {
+        this.playTone(523.25, 'triangle', 0.16, 0.12, 0);
+        this.playTone(659.25, 'triangle', 0.16, 0.12, 0.1);
+        this.playTone(783.99, 'triangle', 0.28, 0.14, 0.2);
+      },
+      fanfare() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this.playTone(f, 'triangle', 0.3, 0.13, i * 0.12);
+        });
+      }
+    };
+
+    /*************************************************************************
+     * 2) مولّد الخامات الإجرائية الواقعية (Procedural Canvas Textures)
+     *************************************************************************/
+    function createBarkTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#5c3d28';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(38,24,14,0.45)' : 'rgba(130,92,62,0.35)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 8, 25 + Math.random() * 55);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createGroundTexture(baseHex, accentHex, dotHex) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 1600; i++) {
+        ctx.fillStyle = i % 3 === 0 ? accentHex : dotHex;
+        ctx.globalAlpha = 0.25 + Math.random() * 0.35;
+        ctx.beginPath();
+        ctx.arc(Math.random() * 512, Math.random() * 512, 1.5 + Math.random() * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      return tex;
+    }
+
+    function createRockTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#6c727a';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 240; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(60,65,72,0.4)' : 'rgba(155,162,172,0.32)';
+        ctx.beginPath();
+        ctx.arc(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const barkTexture = createBarkTexture();
+    const rockTexture = createRockTexture();
+    const groundTextures = {
+      spring: createGroundTexture('#5da844', '#79c255', '#4c8f36'),
+      summer: createGroundTexture('#4e9b2f', '#6cb43c', '#c8b66b'),
+      autumn: createGroundTexture('#8f6f3b', '#b87639', '#6e5229'),
+      winter: createGroundTexture('#e6f0f8', '#ffffff', '#c5d8e8')
+    };
+
+    // خامة فراء طبيعي إجرائية (للدب والأرنب)
+    function createFurTexture(baseHex, streakDark, streakLight) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2400; i++) {
+        ctx.strokeStyle = i % 2 === 0 ? streakDark : streakLight;
+        ctx.globalAlpha = 0.22 + Math.random() * 0.28;
+        ctx.lineWidth = 1 + Math.random() * 1.4;
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (Math.random() - 0.5) * 4, y + 7 + Math.random() * 9);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // خامة أجنحة فراشة مزخرفة بتدرجات زاهية
+    function createButterflyWingTexture(c1, c2, spotColor) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(20, 64, 8, 64, 64, 85);
+      grad.addColorStop(0, c1);
+      grad.addColorStop(0.68, c2);
+      grad.addColorStop(1, '#1e1b2e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = spotColor;
+      ctx.globalAlpha = 0.85;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.arc(96 - (i % 2) * 14, 24 + i * 16, 4.5 + (i % 2) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    const bearFurTex = createFurTexture('#6e4427', '#422512', '#9c6a44');
+    const rabbitFurTex = createFurTexture('#eceff1', '#cfd8dc', '#ffffff');
+
+    /*************************************************************************
+     * 3) بيانات الفصول والحالة العامة للتطبيق
+     *************************************************************************/
+    const SEASONS_META = {
+      spring: { name: 'الربيع', icon: '🌸', color: 'text-emerald-700', skyTop: 0x6ec6ff, skyFog: 0xdff6e8, lake: 0x38bdf8, sunColor: 0xffe484, sunIntensity: 1.3, ambientIntensity: 0.78, leafColor: 0x4caf50, hillColor: 0x52943a },
+      summer: { name: 'الصيف', icon: '☀️', color: 'text-amber-700', skyTop: 0x0ea5e9, skyFog: 0xc2ebff, lake: 0x0284c7, sunColor: 0xfff3b0, sunIntensity: 1.65, ambientIntensity: 0.88, leafColor: 0x2e8b38, hillColor: 0x498a32 },
+      autumn: { name: 'الخريف', icon: '🍂', color: 'text-orange-700', skyTop: 0xef9a53, skyFog: 0xfbe0c4, lake: 0x457b9d, sunColor: 0xffc145, sunIntensity: 1.15, ambientIntensity: 0.68, leafColor: 0xd96b27, hillColor: 0x9c6644 },
+      winter: { name: 'الشتاء', icon: '❄️', color: 'text-sky-700', skyTop: 0x6e8199, skyFog: 0xdbeafe, lake: 0x93c5fd, sunColor: 0xe2e8f0, sunIntensity: 0.8, ambientIntensity: 0.68, leafColor: 0x94a3b8, hillColor: 0xcbd5e1 }
+    };
+
+    const AppState = {
+      currentSeason: 'spring',
+      currentStation: 0,
+      completed: [false, false, false, false],
+      cardVisible: true,
+      orderSelected: [],
+      weatherTarget: 'winter',
+      weatherTemp: null,
+      weatherSky: null,
+      animalChoice: null,
+      evapChoice: null
+    };
+
+    /*************************************************************************
+     * 4) إعداد مشهد Three.js الواقعي 360°
+     *************************************************************************/
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xdff6e8, 0.013);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 320);
+    camera.position.set(0, 2.4, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xa0d8ef, 0x5c8a3a, 0.62);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffe484, 1.3);
+    sunLight.position.set(22, 32, -26);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
+    scene.add(sunLight);
+
+    // كرة السماء البانورامية
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x6ec6ff, side: THREE.BackSide });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 24), skyMat);
+    scene.add(skyDome);
+
+    // الشمس وهالتها المضيئة
+    const sunGroup = new THREE.Group();
+    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4, 24, 24), new THREE.MeshBasicMaterial({ color: 0xffe484 }));
+    const sunHalo = new THREE.Mesh(new THREE.SphereGeometry(5.6, 24, 24), new THREE.MeshBasicMaterial({ color: 0xfff5b8, transparent: true, opacity: 0.28 }));
+    sunGroup.add(sunMesh, sunHalo);
+    sunGroup.position.set(22, 26, -38);
+    scene.add(sunGroup);
+
+    // الأرض بالخامات الإجرائية
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTextures.spring });
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(105, 64), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // تلال دائرية بعيدة لإعطاء عمق بانورامي 360°
+    const hillMat = new THREE.MeshLambertMaterial({ color: 0x52943a });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const d = 44 + Math.random() * 14;
+      const r = 10 + Math.random() * 9;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), hillMat);
+      hill.scale.y = 0.4 + Math.random() * 0.25;
+      hill.position.set(Math.cos(a) * d, -1.5, Math.sin(a) * d);
+      scene.add(hill);
+    }
+
+    // البحيرة الحية المتموجة (قابلة للنقر لتوضيح التبخر)
+    const lakeGeo = new THREE.CircleGeometry(7.8, 48, 0, Math.PI * 2);
+    const lakeBasePos = lakeGeo.attributes.position.array.slice();
+    const lakeMat = new THREE.MeshPhongMaterial({
+      color: 0x38bdf8,
+      shininess: 110,
+      specular: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.88
+    });
+    const lake = new THREE.Mesh(lakeGeo, lakeMat);
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(-7.2, 0.08, -12.5);
+    lake.userData = { interactiveType: 'lake' };
+    scene.add(lake);
+
+    const rockMat = new THREE.MeshLambertMaterial({ map: rockTexture });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + Math.random() * 0.35, 0), rockMat);
+      r.position.set(-7.2 + Math.cos(a) * 7.8, 0.14, -12.5 + Math.sin(a) * 7.8);
+      r.scale.y = 0.52;
+      scene.add(r);
+    }
+
+    /*************************************************************************
+     * 5) الأشجار الحية متعددة الأغصان (تتحرك بالرياح وتنثر الجزيئات عند اللمس)
+     *************************************************************************/
+    const interactiveMeshes = [lake];
+    const livingTrees = [];
+    const trunkMat = new THREE.MeshLambertMaterial({ map: barkTexture });
+    const snowCapMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const blossomMat = new THREE.MeshBasicMaterial({ color: 0xff8fab });
+
+    function buildLivingTree(x, z, scale = 1, isMain = false) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.scale.setScalar(scale);
+
+      // جذع شجرة واقعي مع انحناء خفيف
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.58, 4.2, 10), trunkMat);
+      trunk.position.y = 2.1;
+      trunk.castShadow = true;
+      trunk.userData = { interactiveType: 'tree', treeRef: null };
+      group.add(trunk);
+
+      // أغصان متعددة
+      const branches = [
+        { x: -0.95, y: 3.7, z: 0.25, rx: 0.15, rz: 0.72, len: 2.3 },
+        { x: 0.92, y: 3.9, z: -0.35, rx: -0.15, rz: -0.68, len: 2.2 },
+        { x: 0.12, y: 4.1, z: 0.85, rx: 0.65, rz: -0.1, len: 1.9 },
+        { x: -0.18, y: 4.0, z: -0.82, rx: -0.65, rz: 0.12, len: 1.85 }
+      ];
+      branches.forEach((b) => {
+        const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, b.len, 7), trunkMat);
+        bm.position.set(b.x, b.y, b.z);
+        bm.rotation.set(b.rx, 0, b.rz);
+        bm.userData = { interactiveType: 'tree', treeRef: null };
+        group.add(bm);
+      });
+
+      // تاج الأوراق المتعدد الطبقات
+      const foliageGroup = new THREE.Group();
+      const leafMat = new THREE.MeshLambertMaterial({ color: 0x4caf50 });
+      const leafPuffs = [
+        [0, 5.1, 0, 1.85],
+        [-1.4, 4.6, 0.35, 1.35],
+        [1.45, 4.8, -0.35, 1.4],
+        [0.2, 5.9, -0.75, 1.35],
+        [-0.45, 4.9, 1.15, 1.25],
+        [0.85, 5.2, 0.75, 1.1]
+      ];
+      leafPuffs.forEach(([lx, ly, lz, lr]) => {
+        const lm = new THREE.Mesh(new THREE.IcosahedronGeometry(lr, 1), leafMat);
+        lm.position.set(lx, ly, lz);
+        lm.castShadow = true;
+        lm.userData = { interactiveType: 'tree', treeRef: null };
+        foliageGroup.add(lm);
+        interactiveMeshes.push(lm);
+      });
+      group.add(foliageGroup);
+
+      // أزهار الربيع
+      const blossomsGroup = new THREE.Group();
+      const bCount = isMain ? 28 : 14;
+      for (let i = 0; i < bCount; i++) {
+        const bm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 7), blossomMat);
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.7 + Math.random() * 1.8;
+        bm.position.set(Math.cos(ang) * rad, 4.3 + Math.random() * 2.0, Math.sin(ang) * rad);
+        blossomsGroup.add(bm);
+      }
+      group.add(blossomsGroup);
+
+      // غطاء ثلجي للأغصان في الشتاء
+      const snowGroup = new THREE.Group();
+      [
+        [0, 4.25, 0, 0.58],
+        [-1.2, 4.4, 0.25, 0.48],
+        [1.2, 4.55, -0.25, 0.5]
+      ].forEach(([sx, sy, sz, sr]) => {
+        const sm = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), snowCapMat);
+        sm.scale.y = 0.34;
+        sm.position.set(sx, sy, sz);
+        snowGroup.add(sm);
+      });
+      group.add(snowGroup);
+
+      const treeObj = {
+        group,
+        foliageGroup,
+        leafMat,
+        blossomsGroup,
+        snowGroup,
+        phase: Math.random() * Math.PI * 2,
+        shakeAmp: 0,
+        shakePhase: 0
+      };
+
+      group.traverse((child) => {
+        if (child.isMesh && child.userData.interactiveType === 'tree') {
+          child.userData.treeRef = treeObj;
+        }
+      });
+      interactiveMeshes.push(trunk);
+
+      scene.add(group);
+      livingTrees.push(treeObj);
+      return treeObj;
+    }
+
+    // توزيع 6 أشجار حية تفاعلية في محيط 360°
+    buildLivingTree(4.4, -10.8, 1.12, true);
+    buildLivingTree(-14.5, -6.5, 0.95, false);
+    buildLivingTree(14.5, -9.5, 0.9, false);
+    buildLivingTree(-11.5, 11.2, 1.0, false);
+    buildLivingTree(1.2, 14.8, 0.92, false);
+    buildLivingTree(12.2, 12.2, 0.88, false);
+
+    // زهور أرضية لطيفة تتأرجح مع الرياح
+    const groundFlowers = new THREE.Group();
+    const flowerColors = [0xff8fab, 0xffd166, 0xffffff, 0xc084fc];
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 5 + Math.random() * 14;
+      const fx = Math.cos(a) * d;
+      const fz = Math.sin(a) * d;
+      if (Math.hypot(fx + 7.2, fz + 12.5) < 8.5) continue;
+      const f = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 6, 6),
+        new THREE.MeshBasicMaterial({ color: flowerColors[i % flowerColors.length] })
+      );
+      f.position.set(fx, 0.22, fz);
+      groundFlowers.add(f);
+    }
+    scene.add(groundFlowers);
+
+    /*************************************************************************
+     * 6) الحيوانات الحية الواقعية المنحوتة بانسيابية (High-Poly Organic)
+     *************************************************************************/
+    // أ) الكهف الشتوي والدب البني الواقعي
+    const caveGroup = new THREE.Group();
+    caveGroup.position.set(11.2, 0, 1.8);
+    caveGroup.rotation.y = -Math.PI / 2.2;
+    scene.add(caveGroup);
+
+    const caveShell = new THREE.Mesh(new THREE.SphereGeometry(3.5, 28, 18, 0, Math.PI * 2, 0, Math.PI / 1.8), rockMat);
+    caveShell.scale.set(1.25, 0.98, 1.02);
+    caveGroup.add(caveShell);
+
+    const caveOpening = new THREE.Mesh(new THREE.CircleGeometry(1.85, 32), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    caveOpening.position.set(0, 1.25, 3.22);
+    caveGroup.add(caveOpening);
+
+    const bearGroup = new THREE.Group();
+    bearGroup.position.set(0, 0, 3.9);
+
+    const bearMat = new THREE.MeshStandardMaterial({ map: bearFurTex, roughness: 0.92, metalness: 0.02 });
+    const bearSnoutMat = new THREE.MeshStandardMaterial({ color: 0xa97d56, roughness: 0.88 });
+    const bearInnerEarMat = new THREE.MeshStandardMaterial({ color: 0xd4a988, roughness: 0.9 });
+    const bearNoseMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.35 });
+    const bearEyeMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.1, metalness: 0.5 });
+    const eyeGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    // الجسم الانسيابي الممتلئ + الكتفين البارزين
+    const bearBody = new THREE.Mesh(new THREE.SphereGeometry(0.95, 28, 24), bearMat);
+    bearBody.scale.set(1.18, 0.82, 1.38);
+    bearBody.position.set(0, 0.92, 0);
+    bearBody.castShadow = true;
+    bearBody.userData = { interactiveType: 'bear' };
+
+    const bearShoulders = new THREE.Mesh(new THREE.SphereGeometry(0.76, 24, 20), bearMat);
+    bearShoulders.scale.set(1.1, 0.92, 0.95);
+    bearShoulders.position.set(0, 1.18, 0.58);
+    bearShoulders.castShadow = true;
+    bearShoulders.userData = { interactiveType: 'bear' };
+
+    const bearRump = new THREE.Mesh(new THREE.SphereGeometry(0.84, 24, 20), bearMat);
+    bearRump.scale.set(1.06, 0.9, 0.95);
+    bearRump.position.set(0, 0.95, -0.68);
+    bearRump.castShadow = true;
+    bearRump.userData = { interactiveType: 'bear' };
+
+    const bearBelly = new THREE.Mesh(new THREE.SphereGeometry(0.68, 22, 18), bearSnoutMat);
+    bearBelly.scale.set(0.95, 0.58, 1.05);
+    bearBelly.position.set(0, 0.68, 0.05);
+
+    // الأرجل الأربع السميكة الناعمة مع الكفوف
+    function makeBearLeg(lx, lz) {
+      const leg = new THREE.Group();
+      leg.position.set(lx, 0, lz);
+      const upper = new THREE.Mesh(new THREE.SphereGeometry(0.34, 18, 16), bearMat);
+      upper.scale.set(0.92, 1.48, 0.95);
+      upper.position.y = 0.5;
+      upper.castShadow = true;
+      upper.userData = { interactiveType: 'bear' };
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), bearMat);
+      paw.scale.set(1.0, 0.45, 1.3);
+      paw.position.set(0, 0.12, 0.1);
+      paw.userData = { interactiveType: 'bear' };
+      leg.add(upper, paw);
+      interactiveMeshes.push(upper, paw);
+      return leg;
+    }
+    const legFL = makeBearLeg(0.56, 0.68);
+    const legFR = makeBearLeg(-0.56, 0.68);
+    const legBL = makeBearLeg(0.58, -0.68);
+    const legBR = makeBearLeg(-0.58, -0.68);
+
+    // ذراع التلويح التفاعلية
+    const bearWavePivot = new THREE.Group();
+    bearWavePivot.position.set(0.62, 1.02, 0.88);
+    const bearPaw = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 16), bearMat);
+    bearPaw.scale.set(0.85, 1.25, 0.9);
+    bearPaw.position.set(0, 0.22, 0.18);
+    bearPaw.userData = { interactiveType: 'bear' };
+    bearWavePivot.add(bearPaw);
+
+    // الرأس المنحوت بانسيابية مع خطم وأنف لامع وعيون زجاجية
+    const bearHead = new THREE.Group();
+    bearHead.position.set(0, 1.44, 1.18);
+
+    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.54, 26, 22), bearMat);
+    headMesh.scale.set(1.08, 0.95, 1.02);
+    headMesh.castShadow = true;
+    headMesh.userData = { interactiveType: 'bear' };
+
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.28, 22, 18), bearSnoutMat);
+    snout.scale.set(0.95, 0.78, 1.25);
+    snout.position.set(0, -0.1, 0.44);
+    snout.userData = { interactiveType: 'bear' };
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 14), bearNoseMat);
+    nose.scale.set(1.25, 0.85, 0.9);
+    nose.position.set(0, -0.02, 0.74);
+
+    // عيون زجاجية بلمعة بيضاء
+    [-0.2, 0.2].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), bearEyeMat);
+      eye.position.set(ex, 0.12, 0.48);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyeGlintMat);
+      glint.position.set(ex + 0.022, 0.145, 0.535);
+      bearHead.add(eye, glint);
+    });
+
+    // أذنان دائريتان مبطنتان
+    [-0.36, 0.36].forEach((ax) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 14), bearMat);
+      ear.scale.set(1, 1, 0.55);
+      ear.position.set(ax, 0.42, 0.02);
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), bearInnerEarMat);
+      inner.scale.set(1, 1, 0.4);
+      inner.position.set(ax, 0.41, 0.08);
+      bearHead.add(ear, inner);
+    });
+
+    bearHead.add(headMesh, snout, nose);
+
+    bearGroup.add(bearBody, bearShoulders, bearRump, bearBelly, legFL, legFR, legBL, legBR, bearWavePivot, bearHead);
+    caveGroup.add(bearGroup);
+    interactiveMeshes.push(bearBody, bearShoulders, bearRump, headMesh, snout, bearPaw);
+
+    let bearReactTimer = 0;
+
+    // ب) سرب الطيور الواقعي (LatheGeometry انسيابي + أجنحة ريشية منحنية)
+    const birdsGroup = new THREE.Group();
+    const birdFlock = [];
+    const birdBodyProfile = [
+      new THREE.Vector2(0.0, -0.45),
+      new THREE.Vector2(0.14, -0.25),
+      new THREE.Vector2(0.22, 0.0),
+      new THREE.Vector2(0.16, 0.25),
+      new THREE.Vector2(0.06, 0.42),
+      new THREE.Vector2(0.0, 0.48)
+    ];
+    const birdBodyGeo = new THREE.LatheGeometry(birdBodyProfile, 16);
+    birdBodyGeo.rotateZ(-Math.PI / 2);
+
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.quadraticCurveTo(0.25, 0.55, 0.95, 0.42);
+    wingShape.quadraticCurveTo(0.58, 0.14, 0.02, -0.18);
+    const wingGeo = new THREE.ShapeGeometry(wingShape, 12);
+
+    const beakGeo = new THREE.ConeGeometry(0.045, 0.22, 10);
+    beakGeo.rotateZ(-Math.PI / 2);
+
+    const birdMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, side: THREE.DoubleSide });
+    const birdBellyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+
+    for (let i = 0; i < 6; i++) {
+      const b = new THREE.Group();
+      const body = new THREE.Mesh(birdBodyGeo, birdMat);
+      body.userData = { interactiveType: 'bird' };
+
+      const breast = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), birdBellyMat);
+      breast.scale.set(1.3, 0.65, 0.85);
+      breast.position.set(0.08, -0.08, 0);
+
+      const beak = new THREE.Mesh(beakGeo, beakMat);
+      beak.position.set(0.56, 0.02, 0);
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.36, 4), birdMat);
+      tail.rotation.z = Math.PI / 2;
+      tail.scale.set(0.3, 1, 1.3);
+      tail.position.set(-0.56, 0.02, 0);
+
+      const wingL = new THREE.Mesh(wingGeo, birdMat);
+      wingL.rotation.x = -Math.PI / 2;
+      wingL.position.set(0, 0.06, 0.14);
+
+      const wingR = new THREE.Mesh(wingGeo, birdMat);
+      wingR.rotation.x = Math.PI / 2;
+      wingR.scale.y = -1;
+      wingR.position.set(0, 0.06, -0.14);
+
+      b.add(body, breast, beak, tail, wingL, wingR);
+      b.position.set(i * 1.9, (i % 2) * 0.75, Math.abs(i - 2.5) * 1.1);
+      birdsGroup.add(b);
+      birdFlock.push({ group: b, wingL, wingR, phase: i * 0.85 });
+      interactiveMeshes.push(body);
+    }
+    birdsGroup.position.set(-14, 12.5, -15);
+    scene.add(birdsGroup);
+    let birdReactTimer = 0;
+
+    // ج) الأرنب البري الواقعي على العشب
+    const rabbitGroup = new THREE.Group();
+    rabbitGroup.position.set(0.8, 0, -7.8);
+    const rabbitMat = new THREE.MeshStandardMaterial({ map: rabbitFurTex, roughness: 0.94 });
+    const rabbitEarInnerMat = new THREE.MeshStandardMaterial({ color: 0xf4b6c2, roughness: 0.9 });
+
+    const rabBody = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 20), rabbitMat);
+    rabBody.scale.set(1.28, 0.88, 0.92);
+    rabBody.position.y = 0.36;
+    rabBody.castShadow = true;
+    rabBody.userData = { interactiveType: 'rabbit' };
+
+    const rabChest = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 16), rabbitMat);
+    rabChest.position.set(0.28, 0.42, 0);
+
+    // أرجل خلفية منحنية قوية + ذيل قطني
+    [-0.26, 0.26].forEach((rz) => {
+      const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), rabbitMat);
+      haunch.scale.set(1.18, 0.9, 0.72);
+      haunch.position.set(-0.28, 0.24, rz);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), rabbitMat);
+      foot.scale.set(1.9, 0.48, 0.78);
+      foot.position.set(-0.14, 0.08, rz);
+      rabbitGroup.add(haunch, foot);
+    });
+
+    const rabTail = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 }));
+    rabTail.position.set(-0.54, 0.36, 0);
+
+    const rabHead = new THREE.Mesh(new THREE.SphereGeometry(0.25, 22, 18), rabbitMat);
+    rabHead.scale.set(1.12, 0.95, 0.92);
+    rabHead.position.set(0.38, 0.64, 0);
+    rabHead.castShadow = true;
+    rabHead.userData = { interactiveType: 'rabbit' };
+
+    const rabNose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), rabbitEarInnerMat);
+    rabNose.position.set(0.64, 0.6, 0);
+
+    [-0.1, 0.1].forEach((ez) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), bearEyeMat);
+      eye.position.set(0.56, 0.7, ez * 1.45);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), eyeGlintMat);
+      glint.position.set(0.59, 0.715, ez * 1.48);
+
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), rabbitMat);
+      ear.scale.set(0.55, 3.2, 0.85);
+      ear.position.set(0.28, 1.02, ez);
+      ear.rotation.z = 0.24;
+
+      const earInner = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), rabbitEarInnerMat);
+      earInner.scale.set(0.3, 2.4, 0.6);
+      earInner.position.set(0.3, 1.01, ez);
+      earInner.rotation.z = 0.24;
+
+      rabbitGroup.add(eye, glint, ear, earInner);
+    });
+
+    rabbitGroup.add(rabBody, rabChest, rabTail, rabHead, rabNose);
+    scene.add(rabbitGroup);
+    interactiveMeshes.push(rabBody, rabHead);
+
+    let rabbitHopTimer = 0;
+
+    // د) الفراشات الحية المزخرفة بتدرجات لونية زاهية
+    const butterfliesGroup = new THREE.Group();
+    const butterflies = [];
+    const bfPalettes = [
+      ['#ff6b9d', '#ffbe0b', '#ffffff'],
+      ['#38bdf8', '#6366f1', '#fef08a'],
+      ['#fb7185', '#f97316', '#fde047'],
+      ['#c084fc', '#f472b6', '#ffffff']
+    ];
+    const bfWingShape = new THREE.Shape();
+    bfWingShape.moveTo(0, 0);
+    bfWingShape.bezierCurveTo(0.18, 0.26, 0.34, 0.16, 0.24, -0.02);
+    bfWingShape.bezierCurveTo(0.32, -0.14, 0.14, -0.28, 0, -0.08);
+    const bfWingGeo = new THREE.ShapeGeometry(bfWingShape, 12);
+
+    for (let i = 0; i < 8; i++) {
+      const bf = new THREE.Group();
+      const pal = bfPalettes[i % bfPalettes.length];
+      const tex = createButterflyWingTexture(pal[0], pal[1], pal[2]);
+      const bm = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+      body.rotation.x = Math.PI / 2;
+      const wL = new THREE.Mesh(bfWingGeo, bm);
+      wL.rotation.x = -Math.PI / 2;
+      const wR = new THREE.Mesh(bfWingGeo, bm);
+      wR.rotation.x = -Math.PI / 2;
+      wR.scale.x = -1;
+      bf.add(body, wL, wR);
+      bf.position.set((Math.random() - 0.5) * 14, 1.5 + Math.random() * 2.5, -6 - Math.random() * 8);
+      butterfliesGroup.add(bf);
+      butterflies.push({ group: bf, wL, wR, phase: Math.random() * Math.PI * 2, baseY: bf.position.y, angle: Math.random() * Math.PI * 2 });
+    }
+    scene.add(butterfliesGroup);
+
+    /*************************************************************************
+     * 7) الغيوم وجزيئات الطقس الحي + نظام الانفجارات التفاعلية (Bursts)
+     *************************************************************************/
+    const cloudsGroup = new THREE.Group();
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+    for (let i = 0; i < 9; i++) {
+      const cg = new THREE.Group();
+      for (let j = 0; j < 3; j++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(2.0 + Math.random() * 0.9, 12, 10), cloudMat);
+        puff.position.set((j - 1) * 2.2, (j % 2) * 0.55, 0);
+        puff.scale.y = 0.6;
+        cg.add(puff);
+      }
+      const ang = (i / 9) * Math.PI * 2;
+      cg.position.set(Math.cos(ang) * 36, 17 + (i % 3) * 3, Math.sin(ang) * 36);
+      cg.lookAt(0, 17, 0);
+      cloudsGroup.add(cg);
+    }
+    scene.add(cloudsGroup);
+
+    // جزيئات الطقس الدائمة
+    const PARTICLE_COUNT = 260;
+    const pGeo = new THREE.BufferGeometry();
+    const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+    const pSpeeds = new Float32Array(PARTICLE_COUNT);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      pPositions[i * 3] = (Math.random() - 0.5) * 44;
+      pPositions[i * 3 + 1] = Math.random() * 20;
+      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 44;
+      pSpeeds[i] = 0.04 + Math.random() * 0.08;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0xff8fab, size: 0.34, transparent: true, opacity: 0.85 });
+    const weatherParticles = new THREE.Points(pGeo, pMat);
+    scene.add(weatherParticles);
+
+    // بخار الماء الصاعد من البحيرة
+    const STEAM_COUNT = 55;
+    const steamGeo = new THREE.BufferGeometry();
+    const steamPos = new Float32Array(STEAM_COUNT * 3);
+    for (let i = 0; i < STEAM_COUNT; i++) {
+      steamPos[i * 3] = -7.2 + (Math.random() - 0.5) * 9.5;
+      steamPos[i * 3 + 1] = 0.2 + Math.random() * 7;
+      steamPos[i * 3 + 2] = -12.5 + (Math.random() - 0.5) * 9.5;
+    }
+    steamGeo.setAttribute('position', new THREE.BufferAttribute(steamPos, 3));
+    const steamMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.58, transparent: true, opacity: 0.58 });
+    const steamPoints = new THREE.Points(steamGeo, steamMat);
+    scene.add(steamPoints);
+
+    // انفجارات الجزيئات عند النقر/اللمس على شجرة أو بحيرة
+    const burstSystems = [];
+    function spawnBurst(origin, colorHex, count = 28, riseUp = false) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(count * 3);
+      const vel = [];
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = origin.x + (Math.random() - 0.5) * 2.2;
+        pos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 1.4;
+        pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 2.2;
+        vel.push(new THREE.Vector3(
+          (Math.random() - 0.5) * 0.14,
+          riseUp ? 0.08 + Math.random() * 0.09 : 0.04 + Math.random() * 0.06,
+          (Math.random() - 0.5) * 0.14
+        ));
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({ color: colorHex, size: riseUp ? 0.62 : 0.48, transparent: true, opacity: 1 });
+      const pts = new THREE.Points(geo, mat);
+      scene.add(pts);
+      burstSystems.push({ pts, vel, life: 1.0, riseUp });
+    }
+
+    /*************************************************************************
+     * 8) فقاعة الكلام التعليمية العائمة
+     *************************************************************************/
+    let speechTimer = null;
+    function showSpeechBubble(x, y, icon, text) {
+      const bubble = document.getElementById('speech-bubble');
+      document.getElementById('speech-icon').textContent = icon;
+      document.getElementById('speech-text').textContent = text;
+      const clampedX = Math.max(130, Math.min(window.innerWidth - 130, x));
+      const clampedY = Math.max(130, Math.min(window.innerHeight - 100, y - 16));
+      bubble.style.left = `${clampedX}px`;
+      bubble.style.top = `${clampedY}px`;
+      bubble.classList.remove('opacity-0', 'scale-90');
+      bubble.classList.add('opacity-100', 'scale-100');
+      clearTimeout(speechTimer);
+      speechTimer = setTimeout(() => {
+        bubble.classList.add('opacity-0', 'scale-90');
+        bubble.classList.remove('opacity-100', 'scale-100');
+      }, 3200);
+    }
+
+    /*************************************************************************
+     * 9) تحكم الكاميرا 360° + Raycasting للنقر/اللمس على الكائنات الحية
+     *************************************************************************/
+    let lon = -90;
+    let lat = 6;
+    let isPointerDown = false;
+    let downX = 0, downY = 0, downLon = 0, downLat = 0;
+    let pointerMoved = false;
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const el = renderer.domElement;
+
+    el.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      pointerMoved = false;
+      downX = e.clientX;
+      downY = e.clientY;
+      downLon = lon;
+      downLat = lat;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (isPointerDown) {
+        const dx = e.clientX - downX;
+        const dy = e.clientY - downY;
+        if (Math.hypot(dx, dy) > 6) pointerMoved = true;
+        lon = -dx * 0.16 + downLon;
+        lat = dy * 0.14 + downLat;
+        lat = Math.max(-18, Math.min(48, lat));
+        return;
+      }
+      // تغيير مؤشر الفأرة عند المرور على كائن تفاعلي
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      el.classList.toggle('interactive-hover', hits.length > 0);
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (isPointerDown && !pointerMoved) {
+        handleSceneTap(e.clientX, e.clientY);
+      }
+      isPointerDown = false;
+    });
+
+    function handleSceneTap(clientX, clientY) {
+      mouse.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      if (hits.length === 0) return;
+
+      const hit = hits[0].object;
+      const type = hit.userData.interactiveType;
+
+      if (type === 'tree' && hit.userData.treeRef) {
+        const tree = hit.userData.treeRef;
+        tree.shakeAmp = 0.11;
+        tree.shakePhase = 0;
+        SoundFX.rustle();
+
+        const burstPos = tree.group.position.clone().add(new THREE.Vector3(0, 4.8 * tree.group.scale.y, 0));
+        if (AppState.currentSeason === 'spring') {
+          spawnBurst(burstPos, 0xff8fab, 30, false);
+          showSpeechBubble(clientX, clientY, '🌸', 'في الربيع تتفتح أزهاري بفضل ضوء الشمس والماء!');
+        } else if (AppState.currentSeason === 'summer') {
+          spawnBurst(burstPos, 0x4caf50, 26, false);
+          showSpeechBubble(clientX, clientY, '🌳', 'في الصيف تصبح أوراقي خضراء وكثيفة تحت الشمس الدافئة!');
+        } else if (AppState.currentSeason === 'autumn') {
+          spawnBurst(burstPos, 0xf4a261, 34, false);
+          showSpeechBubble(clientX, clientY, '🍂', 'في الخريف يتغير لون أوراقي وتتساقط على الأرض!');
+        } else {
+          spawnBurst(burstPos, 0xffffff, 34, false);
+          showSpeechBubble(clientX, clientY, '❄️', 'في الشتاء البارد أستريح بلا أوراق ويغطيني الثلج!');
+        }
+      } else if (type === 'bear') {
+        bearReactTimer = 1.6;
+        SoundFX.bearSound();
+        showSpeechBubble(clientX, clientY, '🐻', AppState.currentSeason === 'winter'
+          ? 'في الشتاء أنام داخل الكهف الدافئ، وهذا يسمى البيات الشتوي!'
+          : 'أنا دب الغابة! أجمع الطعام الآن قبل أن يأتي الشتاء البارد.');
+      } else if (type === 'bird') {
+        birdReactTimer = 1.8;
+        SoundFX.birdChirp();
+        showSpeechBubble(clientX, clientY, '🐦', AppState.currentSeason === 'winter'
+          ? 'نهاجر في الشتاء إلى أماكن أدفأ بحثاً عن الطعام!'
+          : 'نزقزق في السماء الدافئة ونستمتع بالطقس الجميل!');
+      } else if (type === 'rabbit') {
+        rabbitHopTimer = 1.2;
+        SoundFX.rabbitHop();
+        showSpeechBubble(clientX, clientY, '🐇', 'مرحباً! أقفز فوق العشب وأستمتع بدفء الربيع والصيف!');
+      } else if (type === 'lake') {
+        SoundFX.waterSplash();
+        spawnBurst(new THREE.Vector3(-7.2, 0.5, -12.5), 0xffffff, 36, true);
+        showSpeechBubble(clientX, clientY, '☁️', AppState.currentSeason === 'summer'
+          ? 'حرارة الشمس تبخر ماء البحيرة فيصعد بخاراً نحو الغيوم!'
+          : 'هذا ماء البحيرة، وعندما يسخن بالشمس يتبخر في دورة الماء!');
+      }
+    }
+
+    document.getElementById('rot-left').addEventListener('click', () => { lon -= 32; SoundFX.click(); });
+    document.getElementById('rot-right').addEventListener('click', () => { lon += 32; SoundFX.click(); });
+    document.getElementById('rot-center').addEventListener('click', () => { lon = -90; lat = 6; SoundFX.click(); });
+
+    /*************************************************************************
+     * 10) تطبيق تغيرات الفصول على المشهد 360°
+     *************************************************************************/
+    function applySeasonScene(seasonKey, weatherOverride = null) {
+      AppState.currentSeason = seasonKey;
+      const meta = SEASONS_META[seasonKey];
+
+      skyMat.color.setHex(meta.skyTop);
+      scene.fog.color.setHex(meta.skyFog);
+      groundMat.map = groundTextures[seasonKey];
+      groundMat.needsUpdate = true;
+      hillMat.color.setHex(meta.hillColor);
+      lakeMat.color.setHex(meta.lake);
+      sunMesh.material.color.setHex(meta.sunColor);
+      sunLight.color.setHex(meta.sunColor);
+      sunLight.intensity = meta.sunIntensity;
+      ambientLight.intensity = meta.ambientIntensity;
+      cloudMat.color.setHex(seasonKey === 'winter' ? 0xcbd5e1 : 0xffffff);
+
+      livingTrees.forEach((t) => {
+        if (seasonKey === 'winter') {
+          t.foliageGroup.visible = false;
+          t.blossomsGroup.visible = false;
+          t.snowGroup.visible = true;
+        } else {
+          t.foliageGroup.visible = true;
+          t.leafMat.color.setHex(meta.leafColor);
+          t.blossomsGroup.visible = seasonKey === 'spring';
+          t.snowGroup.visible = false;
+        }
+      });
+
+      groundFlowers.visible = (seasonKey === 'spring' || seasonKey === 'summer');
+      butterfliesGroup.visible = (seasonKey === 'spring' || seasonKey === 'summer');
+      steamPoints.visible = (seasonKey === 'summer');
+      sunGroup.visible = (seasonKey !== 'winter');
+
+      if (seasonKey === 'spring') { pMat.color.setHex(0xff8fab); pMat.size = 0.34; }
+      else if (seasonKey === 'summer') { pMat.color.setHex(0xfff3b0); pMat.size = 0.24; }
+      else if (seasonKey === 'autumn') { pMat.color.setHex(0xf4a261); pMat.size = 0.52; }
+      else { pMat.color.setHex(weatherOverride === 'rain' ? 0x93c5fd : 0xffffff); pMat.size = weatherOverride === 'rain' ? 0.28 : 0.48; }
+
+      const badge = document.getElementById('season-badge');
+      badge.className = `glass-panel rounded-2xl px-3 py-2 flex items-center gap-1.5 text-xs sm:text-sm font-extrabold ${meta.color}`;
+      document.getElementById('season-badge-icon').textContent = meta.icon;
+      document.getElementById('season-badge-text').textContent = meta.name;
+
+      document.querySelectorAll('.season-pill').forEach((btn) => {
+        const active = btn.dataset.season === seasonKey;
+        btn.className = active
+          ? 'season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-500/95 shadow-sm transition-all'
+          : 'season-pill px-2.5 py-1.5 rounded-xl text-xs font-bold text-white/85 hover:bg-white/15 transition-all';
+      });
+    }
+
+    document.querySelectorAll('.season-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        applySeasonScene(btn.dataset.season);
+      });
+    });
+
+    /*************************************************************************
+     * 11) حلقة التحريك المستمرة (الرياح، الأمواج، التنفس، الطيران، الجزيئات)
+     *************************************************************************/
+    let clockTime = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      clockTime += 0.016;
+
+      // توجيه الكاميرا 360°
+      const phi = THREE.MathUtils.degToRad(90 - lat);
+      const theta = THREE.MathUtils.degToRad(lon);
+      camera.lookAt(camera.position.clone().add(new THREE.Vector3(
+        Math.sin(phi) * Math.cos(theta),
+        Math.cos(phi),
+        Math.sin(phi) * Math.sin(theta)
+      )));
+
+      // تموّج البحيرة الواقعي
+      const lakePos = lakeGeo.attributes.position;
+      for (let i = 0; i < lakePos.count; i++) {
+        const bx = lakeBasePos[i * 3];
+        const by = lakeBasePos[i * 3 + 1];
+        lakePos.setZ(i, Math.sin(bx * 0.65 + clockTime * 2.2) * 0.07 + Math.cos(by * 0.65 + clockTime * 1.9) * 0.06);
+      }
+      lakePos.needsUpdate = true;
+
+      // تمايل الأشجار المستمر بالرياح + اهتزاز تفاعلي عند اللمس
+      livingTrees.forEach((t) => {
+        const sway = Math.sin(clockTime * 1.15 + t.phase) * 0.022;
+        let shake = 0;
+        if (t.shakeAmp > 0.002) {
+          t.shakePhase += 0.55;
+          shake = Math.sin(t.shakePhase) * t.shakeAmp;
+          t.shakeAmp *= 0.92;
+        }
+        t.foliageGroup.rotation.z = sway + shake;
+        t.foliageGroup.rotation.x = Math.cos(clockTime * 0.9 + t.phase) * 0.014;
+      });
+
+      // تنفس الدب المستمر + تفاعله عند اللمس + بياته الشتوي داخل الكهف
+      const breathe = 1 + Math.sin(clockTime * 2.1) * 0.032;
+      bearBody.scale.set(1.18, 0.82 * breathe, 1.38);
+      bearShoulders.scale.set(1.1, 0.92 * breathe, 0.95);
+      bearHead.rotation.y = Math.sin(clockTime * 0.9) * 0.2;
+      const targetBearZ = AppState.currentSeason === 'winter' ? 2.15 : 3.9;
+      bearGroup.position.z += (targetBearZ - bearGroup.position.z) * 0.05;
+      if (bearReactTimer > 0) {
+        bearReactTimer -= 0.016;
+        bearGroup.position.y = Math.abs(Math.sin(clockTime * 11)) * 0.2;
+        bearWavePivot.rotation.z = Math.sin(clockTime * 15) * 0.65;
+        bearWavePivot.rotation.x = -0.5;
+      } else {
+        bearGroup.position.y = 0;
+        bearWavePivot.rotation.z = 0;
+        bearWavePivot.rotation.x = 0;
+      }
+
+      // رفرفة الطيور والطيران الدائري (تهاجر نحو الأفق في الشتاء)
+      birdFlock.forEach((b) => {
+        const flap = Math.sin(clockTime * 9 + b.phase) * 0.52;
+        b.wingL.rotation.x = -Math.PI / 2 + flap;
+        b.wingR.rotation.x = Math.PI / 2 - flap;
+      });
+      if (birdReactTimer > 0) {
+        birdReactTimer -= 0.016;
+        birdsGroup.position.y = 12.5 + Math.sin(clockTime * 10) * 1.4;
+      } else {
+        birdsGroup.position.y = 12.5 + Math.sin(clockTime * 1.6) * 0.65;
+      }
+      const targetBirdZ = AppState.currentSeason === 'winter' ? -58 : -15;
+      birdsGroup.position.z += (targetBirdZ - birdsGroup.position.z) * 0.03;
+      birdsGroup.position.x = -16 + ((clockTime * 2.6) % 36);
+
+      // الأرنب: يقفز بخفة عند اللمس
+      if (rabbitHopTimer > 0) {
+        rabbitHopTimer -= 0.016;
+        rabbitGroup.position.y = Math.abs(Math.sin(clockTime * 14)) * 0.7;
+        rabbitGroup.rotation.y += 0.06;
+      } else {
+        rabbitGroup.position.y = Math.max(0, Math.sin(clockTime * 2.4) * 0.06);
+      }
+
+      // الفراشات الحية
+      if (butterfliesGroup.visible) {
+        butterflies.forEach((bf) => {
+          bf.angle += 0.02;
+          const flap = Math.sin(clockTime * 18 + bf.phase) * 0.8;
+          bf.wL.rotation.y = flap;
+          bf.wR.rotation.y = -flap;
+          bf.group.position.x += Math.cos(bf.angle) * 0.02;
+          bf.group.position.z += Math.sin(bf.angle) * 0.02;
+          bf.group.position.y = bf.baseY + Math.sin(clockTime * 3 + bf.phase) * 0.35;
+        });
+      }
+
+      // الغيوم
+      cloudsGroup.rotation.y += 0.0006;
+
+      // جزيئات الطقس الدائمة
+      const posAttr = weatherParticles.geometry.attributes.position;
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        let y = posAttr.getY(i);
+        let x = posAttr.getX(i);
+        if (AppState.currentSeason === 'winter') {
+          y -= pSpeeds[i] * 1.45;
+          x += Math.sin(clockTime + i) * 0.018;
+        } else if (AppState.currentSeason === 'autumn') {
+          y -= pSpeeds[i] * 0.7;
+          x += Math.sin(clockTime * 1.4 + i) * 0.04;
+        } else if (AppState.currentSeason === 'spring') {
+          y -= pSpeeds[i] * 0.25;
+          x += Math.cos(clockTime + i) * 0.03;
+        } else {
+          y += pSpeeds[i] * 0.12;
+        }
+        if (y < 0) y = 20;
+        if (y > 20) y = 0;
+        posAttr.setY(i, y);
+        posAttr.setX(i, x);
+      }
+      posAttr.needsUpdate = true;
+
+      // بخار الماء الصاعد من البحيرة
+      if (steamPoints.visible) {
+        const sAttr = steamPoints.geometry.attributes.position;
+        for (let i = 0; i < STEAM_COUNT; i++) {
+          let sy = sAttr.getY(i) + 0.045;
+          if (sy > 8.5) sy = 0.2;
+          sAttr.setY(i, sy);
+        }
+        sAttr.needsUpdate = true;
+      }
+
+      // تحديث انفجارات الجزيئات التفاعلية
+      for (let i = burstSystems.length - 1; i >= 0; i--) {
+        const sys = burstSystems[i];
+        sys.life -= 0.018;
+        const pa = sys.pts.geometry.attributes.position;
+        for (let j = 0; j < sys.vel.length; j++) {
+          pa.setX(j, pa.getX(j) + sys.vel[j].x);
+          pa.setY(j, pa.getY(j) + sys.vel[j].y);
+          pa.setZ(j, pa.getZ(j) + sys.vel[j].z);
+          if (!sys.riseUp) sys.vel[j].y -= 0.004;
+        }
+        pa.needsUpdate = true;
+        sys.pts.material.opacity = Math.max(0, sys.life);
+        if (sys.life <= 0) {
+          scene.remove(sys.pts);
+          burstSystems.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /*************************************************************************
+     * 12) الإشعارات، الاحتفال، جواز سفر الفصول والمحطات الأربع
+     *************************************************************************/
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.className = `fixed top-24 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl font-extrabold text-sm shadow-xl transition-all duration-300 pointer-events-none ${
+        type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'
+      } opacity-100 scale-100`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('opacity-0', 'scale-95'), 2200);
+    }
+
+    function launchConfetti() {
+      const layer = document.getElementById('confetti-layer');
+      const colors = ['#10b981', '#f59e0b', '#38bdf8', '#f43f5e', '#a855f7'];
+      for (let i = 0; i < 40; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.animationDelay = Math.random() * 0.4 + 's';
+        layer.appendChild(piece);
+        setTimeout(() => piece.remove(), 2600);
+      }
+    }
+
+    function updatePassportHUD() {
+      const icons = ['🌸', '🌤️', '🌳', '🐻'];
+      document.querySelectorAll('.stamp-dot').forEach((btn, idx) => {
+        if (AppState.completed[idx]) {
+          btn.className = 'stamp-dot w-8 h-8 rounded-full bg-emerald-100 border-2 border-emerald-500 text-emerald-700 flex items-center justify-center text-base shadow-sm animate-stamp';
+          btn.textContent = icons[idx];
+        } else if (idx === AppState.currentStation) {
+          btn.className = 'stamp-dot w-8 h-8 rounded-full bg-sky-500 border-2 border-sky-600 text-white flex items-center justify-center text-sm font-extrabold shadow-md scale-110 transition-all';
+          btn.textContent = String(idx + 1);
+        } else {
+          btn.className = 'stamp-dot w-8 h-8 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center text-sm font-bold transition-all';
+          btn.textContent = String(idx + 1);
+        }
+      });
+    }
+
+    function completeStation(index) {
+      AppState.completed[index] = true;
+      SoundFX.success();
+      launchConfetti();
+      updatePassportHUD();
+      showToast(`أحسنت! حصلت على ختم المحطة ${index + 1} ⭐`, 'success');
+
+      setTimeout(() => {
+        if (AppState.completed.every(Boolean)) {
+          SoundFX.fanfare();
+          document.getElementById('station-card-wrapper').classList.add('hidden');
+          document.getElementById('finish-screen').classList.remove('hidden');
+        } else if (index < 3) {
+          openStation(index + 1);
+        }
+      }, 1400);
+    }
+
+    function openStation(idx) {
+      AppState.currentStation = idx;
+      updatePassportHUD();
+      const card = document.getElementById('station-card');
+      document.getElementById('station-card-wrapper').classList.remove('hidden');
+      AppState.cardVisible = true;
+      document.getElementById('toggle-card-text').textContent = 'رؤية 360°';
+
+      if (idx === 0) renderStation1(card);
+      if (idx === 1) renderStation2(card);
+      if (idx === 2) renderStation3(card);
+      if (idx === 3) renderStation4(card);
+    }
+
+    function renderStation1(card) {
+      applySeasonScene('spring');
+      const correctOrder = ['spring', 'summer', 'autumn', 'winter'];
+      const options = [
+        { key: 'autumn', label: 'الخريف', icon: '🍂', bg: 'bg-orange-50 border-orange-200 text-orange-700' },
+        { key: 'winter', label: 'الشتاء', icon: '❄️', bg: 'bg-sky-50 border-sky-200 text-sky-700' },
+        { key: 'spring', label: 'الربيع', icon: '🌸', bg: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
+        { key: 'summer', label: 'الصيف', icon: '☀️', bg: 'bg-amber-50 border-amber-200 text-amber-700' }
+      ];
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold">المحطة 1 • بوابة الزمن والترتيب</span>
+          <span class="text-xs font-bold text-slate-400">المهارة 1-1</span>
+        </div>
+        <h2 class="text-lg font-extrabold text-slate-800 mb-1">رتّب الفصول الأربعة بالترتيب الصحيح</h2>
+        <p class="text-xs text-slate-600 mb-3">اضغط على الفصول بالترتيب الصحيح من <b>الربيع</b> حتى الشتاء.</p>
+        <div class="grid grid-cols-4 gap-1.5 mb-3">
+          ${[0, 1, 2, 3].map((slot) => {
+            const k = AppState.orderSelected[slot];
+            const meta = k ? SEASONS_META[k] : null;
+            return `<div class="h-14 rounded-2xl border-2 ${meta ? 'border-emerald-400 bg-emerald-50' : 'border-dashed border-slate-300 bg-slate-50'} flex flex-col items-center justify-center">
+              <span class="text-lg">${meta ? meta.icon : slot + 1}</span>
+              <span class="text-[10px] font-bold text-slate-600">${meta ? meta.name : 'فارغ'}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          ${options.map((o) => {
+            const picked = AppState.orderSelected.includes(o.key);
+            return `<button data-pick="${o.key}" ${picked ? 'disabled' : ''} class="pick-season-btn p-2.5 rounded-2xl border-2 ${o.bg} font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-95 ${picked ? 'opacity-40' : 'hover:shadow-md'}">
+              <span class="text-xl">${o.icon}</span><span>${o.label}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <button id="s1-reset" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">إعادة الترتيب</button>
+          <span class="text-[11px] font-bold text-slate-500">اخترت ${AppState.orderSelected.length} من 4</span>
+        </div>
+      `;
+
+      card.querySelectorAll('.pick-season-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = btn.dataset.pick;
+          if (chosen === correctOrder[AppState.orderSelected.length]) {
+            SoundFX.click();
+            AppState.orderSelected.push(chosen);
+            applySeasonScene(chosen);
+            renderStation1(card);
+            if (AppState.orderSelected.length === 4) completeStation(0);
+          } else {
+            SoundFX.wrong();
+            showToast('فكّر قليلاً: ما الفصل الذي يأتي بعده؟', 'wrong');
+          }
+        });
+      });
+
+      document.getElementById('s1-reset').addEventListener('click', () => {
+        AppState.orderSelected = [];
+        renderStation1(card);
+      });
+    }
+
+    function renderStation2(card) {
+      applySeasonScene(AppState.weatherTarget, AppState.weatherSky);
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-extrabold">المحطة 2 • مذيع الطقس الصغير</span>
+          <span class="text-xs font-bold text-slate-400">المهارة 2-1</span>
+        </div>
+        <h2 class="text-lg font-extrabold text-slate-800 mb-1">قدّم نشرة الطقس لفصل الشتاء ❄️</h2>
+        <p class="text-xs text-slate-600 mb-3">اختر درجة الحرارة وحالة السماء المناسبة للشتاء.</p>
+        <div class="mb-3">
+          <div class="text-xs font-extrabold text-slate-700 mb-1.5">1. درجة الحرارة:</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-temp="hot" class="w-temp-btn p-2.5 rounded-2xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 ${AppState.weatherTemp === 'hot' ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}">🔥 حار</button>
+            <button data-temp="cold" class="w-temp-btn p-2.5 rounded-2xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 ${AppState.weatherTemp === 'cold' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-700'}">🥶 بارد</button>
+          </div>
+        </div>
+        <div class="mb-4">
+          <div class="text-xs font-extrabold text-slate-700 mb-1.5">2. الهطول وحالة السماء:</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-sky="sun" class="w-sky-btn p-2.5 rounded-2xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 ${AppState.weatherSky === 'sun' ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}">☀️ شمس ساطعة</button>
+            <button data-sky="rain" class="w-sky-btn p-2.5 rounded-2xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 ${AppState.weatherSky === 'rain' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-700'}">🌧️ مطر وغيوم</button>
+          </div>
+        </div>
+        <button id="s2-check" class="w-full py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-sm shadow-md active:scale-95 transition">إذاعة نشرة الطقس 🎙️</button>
+      `;
+
+      card.querySelectorAll('.w-temp-btn').forEach((btn) => btn.addEventListener('click', () => { SoundFX.click(); AppState.weatherTemp = btn.dataset.temp; renderStation2(card); }));
+      card.querySelectorAll('.w-sky-btn').forEach((btn) => btn.addEventListener('click', () => { SoundFX.click(); AppState.weatherSky = btn.dataset.sky; applySeasonScene('winter', AppState.weatherSky); renderStation2(card); }));
+      document.getElementById('s2-check').addEventListener('click', () => {
+        if (AppState.weatherTemp === 'cold' && AppState.weatherSky === 'rain') completeStation(1);
+        else { SoundFX.wrong(); showToast('تأكد من درجة الحرارة وحالة السماء للشتاء', 'wrong'); }
+      });
+    }
+
+    function renderStation3(card) {
+      applySeasonScene('autumn');
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="px-2.5 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-extrabold">المحطة 3 • شجرة الفصول الحية</span>
+          <span class="text-xs font-bold text-slate-400">المهارة 1-2</span>
+        </div>
+        <h2 class="text-lg font-extrabold text-slate-800 mb-1">المس الشجرة أمامك لترى تفاعلها!</h2>
+        <p class="text-xs text-slate-600 mb-3">اضغط على الشجرة في عالم 360° لتتساقط أوراقها أو أزهارها، ثم أجب:</p>
+        <div class="flex gap-2 mb-3">
+          <button id="tree-spring-btn" class="flex-1 py-2 rounded-xl bg-emerald-100 text-emerald-700 text-xs font-extrabold border border-emerald-200 hover:bg-emerald-200 transition">🌸 ضوء شمس + ماء</button>
+          <button id="tree-autumn-btn" class="flex-1 py-2 rounded-xl bg-orange-100 text-orange-700 text-xs font-extrabold border border-orange-200 hover:bg-orange-200 transition">🍂 قدوم الخريف</button>
+        </div>
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3">
+          <div class="text-xs font-extrabold text-slate-800 mb-2">متى تتفتح الأزهار وتنمو الأوراق الخضراء؟</div>
+          <div class="flex flex-col gap-1.5">
+            <button data-ans="w1" class="s3-ans p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-right text-slate-700">عندما يشتد البرد وتنعدم الشمس</button>
+            <button data-ans="ok" class="s3-ans p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-right text-slate-700">عند وجود ضوء الشمس والماء في الربيع</button>
+            <button data-ans="w2" class="s3-ans p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-right text-slate-700">في فصل الشتاء أثناء تساقط الثلوج</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('tree-spring-btn').addEventListener('click', () => { SoundFX.click(); applySeasonScene('spring'); });
+      document.getElementById('tree-autumn-btn').addEventListener('click', () => { SoundFX.click(); applySeasonScene('autumn'); });
+      card.querySelectorAll('.s3-ans').forEach((btn) => btn.addEventListener('click', () => {
+        if (btn.dataset.ans === 'ok') { applySeasonScene('spring'); completeStation(2); }
+        else { SoundFX.wrong(); showToast('جرّب زر ضوء الشمس والماء لتشاهد الشجرة', 'wrong'); }
+      }));
+    }
+
+    function renderStation4(card) {
+      applySeasonScene('winter');
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-700 text-xs font-extrabold">المحطة 4 • الحيوانات ودورة الماء</span>
+          <span class="text-xs font-bold text-slate-400">المهارة 2-2</span>
+        </div>
+        <h2 class="text-lg font-extrabold text-slate-800 mb-1">تفاعل مع الدب وبحيرة التبخر</h2>
+        <p class="text-xs text-slate-600 mb-3">المس الدب عند الكهف أو المس البحيرة في الصيف لتشاهد البخار.</p>
+        <div class="mb-3">
+          <div class="text-xs font-extrabold text-slate-700 mb-1.5">1. ماذا يفعل الدب في الشتاء البارد؟</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-a="hibernation" class="s4-a p-2.5 rounded-2xl border-2 text-xs font-bold ${AppState.animalChoice === 'hibernation' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700'}">🐻 ينام في الكهف (البيات)</button>
+            <button data-a="swim" class="s4-a p-2.5 rounded-2xl border-2 text-xs font-bold ${AppState.animalChoice === 'swim' ? 'border-rose-400 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-700'}">🏊 يسبح في الجليد</button>
+          </div>
+        </div>
+        <div class="mb-3">
+          <div class="text-xs font-extrabold text-slate-700 mb-1.5">2. ماذا يحدث لماء البحيرة مع حرارة الشمس؟</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-e="evap" class="s4-e p-2.5 rounded-2xl border-2 text-xs font-bold ${AppState.evapChoice === 'evap' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700'}">☁️ يتبخر ويصعد للغيوم</button>
+            <button data-e="freeze" class="s4-e p-2.5 rounded-2xl border-2 text-xs font-bold ${AppState.evapChoice === 'freeze' ? 'border-rose-400 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-700'}">🧊 يتجمد ويصبح ثلجاً</button>
+          </div>
+        </div>
+        <button id="s4-check" class="w-full py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-md active:scale-95 transition">إكمال جواز السفر ⭐</button>
+      `;
+
+      card.querySelectorAll('.s4-a').forEach((btn) => btn.addEventListener('click', () => {
+        SoundFX.click(); AppState.animalChoice = btn.dataset.a; lon = 12; applySeasonScene('winter'); renderStation4(card);
+      }));
+      card.querySelectorAll('.s4-e').forEach((btn) => btn.addEventListener('click', () => {
+        SoundFX.click(); AppState.evapChoice = btn.dataset.e;
+        if (btn.dataset.e === 'evap') { lon = -112; applySeasonScene('summer'); }
+        renderStation4(card);
+      }));
+      document.getElementById('s4-check').addEventListener('click', () => {
+        if (AppState.animalChoice === 'hibernation' && AppState.evapChoice === 'evap') completeStation(3);
+        else { SoundFX.wrong(); showToast('تحقق من إجابتك حول الدب وتبخر الماء', 'wrong'); }
+      });
+    }
+
+    /*************************************************************************
+     * 13) أحداث الواجهة الرئيسية
+     *************************************************************************/
+    document.getElementById('start-btn').addEventListener('click', () => {
+      SoundFX.init();
+      SoundFX.click();
+      document.getElementById('welcome-screen').classList.add('hidden');
+      document.getElementById('top-hud').classList.remove('hidden');
+      document.getElementById('touch-hint').classList.remove('hidden');
+      document.getElementById('camera-controls').classList.remove('hidden');
+      document.getElementById('season-switcher').classList.remove('hidden');
+      openStation(0);
+    });
+
+    document.getElementById('toggle-card-btn').addEventListener('click', () => {
+      SoundFX.click();
+      AppState.cardVisible = !AppState.cardVisible;
+      document.getElementById('station-card-wrapper').classList.toggle('hidden', !AppState.cardVisible);
+      document.getElementById('toggle-card-text').textContent = AppState.cardVisible ? 'رؤية 360°' : 'إظهار المحطة';
+      document.getElementById('toggle-card-icon').textContent = AppState.cardVisible ? '👁️' : '📋';
+    });
+
+    document.getElementById('audio-btn').addEventListener('click', (e) => {
+      SoundFX.enabled = !SoundFX.enabled;
+      e.currentTarget.textContent = SoundFX.enabled ? '🔊' : '🔇';
+    });
+
+    document.querySelectorAll('.stamp-dot').forEach((btn) => btn.addEventListener('click', () => { SoundFX.click(); openStation(Number(btn.dataset.station)); }));
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+      SoundFX.click();
+      AppState.completed = [false, false, false, false];
+      AppState.orderSelected = [];
+      AppState.weatherTemp = null;
+      AppState.weatherSky = null;
+      AppState.animalChoice = null;
+      AppState.evapChoice = null;
+      document.getElementById('finish-screen').classList.add('hidden');
+      lon = -90; lat = 6;
+      openStation(0);
+    });
+
+    window.onload = function () {
+      applySeasonScene('spring');
+      animate();
+    };
+  </script>
+</body>
+</html>
